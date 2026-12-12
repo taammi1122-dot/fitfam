@@ -18,7 +18,7 @@ nav button{flex:1;border:0;background:none;color:var(--mut);padding:8px 0 10px;f
 .hero{background:var(--sun);color:#1D2B3A;border-radius:24px;padding:18px;display:flex;align-items:center;gap:14px;margin-bottom:14px}.hero strong{font:500 2.6rem/1 Mitr,sans-serif}
 .flame{font-size:3.6rem;line-height:1}.pop{animation:pop .9s}@keyframes pop{50%{transform:scale(1.5) rotate(-8deg)}}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.chip{min-width:46px;border:2px solid var(--line);border-radius:999px;padding:6px 10px;background:var(--bg);color:var(--ink);cursor:pointer}
-.chip.ok{background:var(--mint);border-color:var(--mint);color:#fff}.done{border-color:var(--mint)}
+.chip:disabled{cursor:default}.chip.go{background:var(--sun);border-color:var(--sun);color:#1D2B3A}.chip.ok{background:var(--mint);border-color:var(--mint);color:#fff}.done{border-color:var(--mint)}
 .days{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;text-align:center;font-size:.85rem}.days div{padding:6px 0;border-radius:8px}.days .t{outline:2px solid var(--sky)}
 a{color:var(--sky)}@media (prefers-reduced-motion:reduce){.pop{animation:none}}
 </style></head><body><main id="app"><p class="mut">กำลังโหลด…</p></main><nav id="nav"></nav>
@@ -26,13 +26,10 @@ a{color:var(--sky)}@media (prefers-reduced-motion:reduce){.pop{animation:none}}
 import{initializeApp}from'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
 import{getAuth,signInAnonymously,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged}from'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import{getFirestore,doc,collection,onSnapshot,setDoc}from'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
-// ===== วางค่าจาก Firebase ตรงนี้ (ดู SETUP.md) =====
-const firebaseConfig={apiKey:"AIzaSyDeRwvUMlF0tg9lP1wZekAdmij3UvZgmQE",authDomain:"family-exercise-474e6.firebaseapp.com",projectId:"family-exercise-474e6",appId:"1:351708141325:web:158afa794c62b643f20244"};
-const ADMIN_EMAIL="taammi1122@gmail.com";
-// ===================================================
+import{firebaseConfig,ADMIN_EMAIL}from'./config.js';
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),CR=doc(db,'config','app');
 const DN=['อา','จ','อ','พ','พฤ','ศ','ส'],LV={light:{n:'เบา',s:2,r:8,t:20,dr:1,dt:2,se:4},mid:{n:'กลาง',s:3,r:10,t:30,dr:2,dt:3,se:4},hard:{n:'หนัก',s:3,r:12,t:40,dr:2,dt:5,se:3}};
-let C={ex:[],mem:[]},PR={},ok=false,adm=location.hash==='#admin',tab=adm?'ex':'today',me=localStorage.getItem('fam_me'),sel=null,day=null,timer,pop=false,user;
+let C={ex:[],mem:[]},PR={},ok=false,adm=location.hash==='#admin',tab=adm?'ex':'today',me=localStorage.getItem('fam_me'),sel=null,day=null,timer,pop=false,user,run=null;
 const $=i=>document.getElementById(i),v=i=>$(i).value.trim(),uid=()=>Math.random().toString(36).slice(2,9);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';'),url=u=>/^https:\/\//.test(u||'')?esc(u):'';
 const ds=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'),TD=()=>ds(new Date());
@@ -44,20 +41,29 @@ function weeks(m){const w=new Set(),c=wk(TD());for(const k in DONE(m))if(full(m,
 function dose(m,e){const L=LV[m.lv||'light'],w=weeks(m);return{s:Math.min(6,L.s+Math.floor(w/L.se)),v:e.type==='time'?Math.min(180,L.t+L.dt*w):Math.min(50,L.r+L.dr*w)}}
 function streak(m){let n=0,d=new Date();if(!full(m,TD()))d.setDate(d.getDate()-1);for(let i=0;i<730;i++,d.setDate(d.getDate()-1)){const k=ds(d);if(k<(m.start||k))break;if(!plan(m,k).length)continue;if(full(m,k))n++;else break}return n}
 const bmi=m=>m.w&&m.h?m.w/(m.h/100)**2:0,rec=b=>b>=18.5&&b<25?'mid':'light';
+const fmt=t=>Math.floor(t/60)+':'+String(t%60).padStart(2,'0'),left=()=>Math.ceil((run.t0+run.dur*1000-Date.now())/1000);
+function chip(id,i,q,e,a){let n=0;while(a[n])n++;
+ if(a[i])return'<button class="chip ok" disabled>✓</button>';
+ if(run&&run.id===id&&run.i===i)return left()>0?`<button class="chip" id="run" disabled>⏱ ${fmt(left())}</button>`:`<button class="chip ok" onclick="fin()">✓ กดเสร็จเซ็ต ${i+1}</button>`;
+ if(!run&&i===n)return`<button class="chip go" onclick="start('${id}',${i},${e.type==='time'?q.v:(C.minSet??60)})">▶ เริ่มเซ็ต ${i+1}</button>`;
+ return`<button class="chip" disabled style="opacity:.45">เซ็ต ${i+1}</button>`}
+function ticker(){clearInterval(timer);if(!run)return;if(left()<=0){if(run.tm)fin();return}
+ timer=setInterval(()=>{const l=left();if(l>0){const el=$('run');if(el)el.textContent='⏱ '+fmt(l)}else{clearInterval(timer);navigator.vibrate?.(300);if(run.tm)fin();else render()}},500)}
+try{run=JSON.parse(localStorage.getItem('fam_run'));if(run&&(run.me!==me||run.d!==TD()))run=null}catch(e){run=null}
 const saveC=()=>ok&&setDoc(CR,C),saveP=id=>setDoc(doc(db,'progress',id),PR[id]);
 window.go=t=>{tab=t;clearInterval(timer);render()};
 function render(){
  const T=adm?[['ex','🏋️','ท่า'],['plan','📅','ตาราง'],['mem','👪','สมาชิก'],['prog','🔥','ผล']]:[['today','🔥','วันนี้'],['cal','🗓️','ปฏิทิน'],['who','🙂','ฉันคือ']];
  $('nav').innerHTML=user&&ok?T.map(([k,i,n])=>`<button class="${tab===k?'on':''}" onclick="go('${k}')"><b>${i}</b>${n}</button>`).join(''):'';
  if(adm&&(!user||user.email!==ADMIN_EMAIL))return $('app').innerHTML=`<div class="card"><h3>หลังบ้าน</h3><p class="mut">เข้าด้วยบัญชี Google ของผู้ดูแล</p><button class="btn" onclick="login()">เข้าสู่ระบบด้วย Google</button>${user?.email?`<p class="mut">บัญชีนี้ไม่ใช่ผู้ดูแล <a href="#" onclick="logout()">ออก</a></p>`:''}</div>`;
- if(!ok)return;if(!adm&&!M(me))tab='who';$('app').innerHTML=V[tab]();pop=false}
+ if(!ok)return;if(!adm&&!M(me))tab='who';$('app').innerHTML=V[tab]();pop=false;if(tab==='today')ticker()}
 const V={
-today(){const m=M(me),k=TD(),pl=plan(m,k),dn=DONE(m)[k]||{};
+today(){const m=M(me),k=TD(),pl=plan(m,k),dn=DONE(m)[k]||{};if(run&&!pl.includes(run.id)){run=null;localStorage.removeItem('fam_run')}
  let h=`<div class="hero"><span class="flame ${pop?'pop':''}">🔥</span><div><strong>${streak(m)}</strong> วันติด<br>${esc(m.name)} · ระดับ${LV[m.lv||'light'].n}</div></div>`;
  if(!pl.length)return h+`<div class="card"><h3>วันนี้วันพัก 😴</h3><p class="mut">พักให้เต็มที่ ไฟไม่ดับ</p></div>`;
  return h+`<h2>${full(m,k)?'ครบแล้ววันนี้ เก่งมาก!':'ท่าของวันนี้'}</h2>`+pl.map(id=>{const e=EX(id),q=dose(m,e),a=dn[id]||[],f=a.length&&a.every(Boolean);
  return`<div class="card ${f?'done':''}"><div class="row sb"><h3>${f?'✅ ':''}${esc(e.name)}</h3><span class="mut">${q.s} เซ็ต × ${q.v} ${e.type==='time'?'วินาที':'ครั้ง'}</span></div>${e.how?`<p class="mut">${esc(e.how)}</p>`:''}${url(e.vid)?`<a href="${url(e.vid)}" target="_blank" rel="noopener">▶ ดูวิดีโอวิธีทำ</a>`:''}
- <div class="chips">${Array.from({length:q.s},(_,i)=>`<button class="chip ${a[i]?'ok':''}" id="c${id}${i}" onclick="tap('${id}',${i},${q.s},${e.type==='time'?q.v:0})">${a[i]?'✓':'เซ็ต '+(i+1)}</button>`).join('')}</div></div>`}).join('')},
+ <div class="chips">${Array.from({length:q.s},(_,i)=>chip(id,i,q,e,a)).join('')}</div></div>`}).join('')},
 cal(){const m=M(me),n=new Date(),y=n.getFullYear(),mo=n.getMonth();let c=DN.map(x=>`<div class="mut">${x}</div>`).join('')+'<div></div>'.repeat(new Date(y,mo,1).getDay());
  for(let d=1;d<=new Date(y,mo+1,0).getDate();d++){const k=ds(new Date(y,mo,d));c+=`<div class="${k===TD()?'t':''}">${full(m,k)?'🔥':d}</div>`}
  return`<h2>${n.toLocaleDateString('th-TH',{month:'long',year:'numeric'})}</h2><div class="card days">${c}</div>`},
@@ -72,7 +78,7 @@ plan(){if(!M(sel))sel=C.mem[0]?.id;const m=M(sel);if(!m)return'<p class="mut">�
  <p class="mut">${o===undefined?'ใช้ตารางประจำสัปดาห์':o.length?'กำหนดพิเศษสำหรับวันนี้':'ตั้งเป็นวันพัก'}</p><div class="chips">${chips(plan(m,day),'togD')}</div>
  <div class="row" style="margin-top:10px"><button class="btn s" onclick="setD([])">ตั้งเป็นวันพัก</button><button class="btn s" onclick="setD(null)">ใช้ตารางประจำ</button></div></div>
  <h2>ตารางประจำสัปดาห์</h2>`+[1,2,3,4,5,6,0].map(w=>`<div class="card"><h3>${DN[w]}</h3><div class="chips">${chips((m.sched||{})[w]||[],`togW.bind(null,${w})`)}</div></div>`).join('')},
-mem(m={}){const b=bmi(m);return`<h2>สมาชิก</h2><div class="card"><label>ชื่อ</label><input id="pn" value="${esc(m.name)}"><div class="row"><div style="flex:1"><label>น้ำหนัก (กก.)</label><input id="pw" type="number" value="${m.w||''}"></div><div style="flex:1"><label>ส่วนสูง (ซม.)</label><input id="ph" type="number" value="${m.h||''}"></div></div>
+mem(m={}){const b=bmi(m);return`${m.id?'':`<h2>ตั้งค่า</h2><div class="card"><label>เวลาขั้นต่ำต่อเซ็ต สำหรับท่านับครั้ง (วินาที)</label><input id="ms" type="number" min="0" value="${C.minSet??60}"><p class="mut">ท่าจับเวลาใช้เวลาของท่านั้น</p><button class="btn" onclick="saveMin()">บันทึก</button></div>`}<h2>สมาชิก</h2><div class="card"><label>ชื่อ</label><input id="pn" value="${esc(m.name)}"><div class="row"><div style="flex:1"><label>น้ำหนัก (กก.)</label><input id="pw" type="number" value="${m.w||''}"></div><div style="flex:1"><label>ส่วนสูง (ซม.)</label><input id="ph" type="number" value="${m.h||''}"></div></div>
  ${b?`<p>BMI ${b.toFixed(1)} → แนะนำระดับ${LV[rec(b)].n} <span class="mut">(แนวทางทั่วไป ไม่ใช่คำแนะนำทางการแพทย์)</span></p>`:''}<label>ระดับ</label><select id="pl">${Object.entries(LV).map(([k,x])=>`<option value="${k}" ${m.lv===k?'selected':''}>${x.n}</option>`).join('')}</select>
  <div class="row"><button class="btn" onclick="saveM('${m.id||''}')">${m.id?'บันทึก':'เพิ่มสมาชิก'}</button><button class="btn s" onclick="const w=+v('pw'),h=+v('ph');if(w&&h)$('pl').value=rec(w/(h/100)**2)">แนะนำจาก BMI</button></div></div>`+
  C.mem.map(x=>`<div class="card row sb"><div><h3>${esc(x.name)}</h3><span class="mut">ระดับ${LV[x.lv||'light'].n} · สัปดาห์ที่ ${weeks(x)+1}</span></div><div class="row"><button class="btn s" onclick="edM('${x.id}')">แก้</button><button class="btn s" onclick="adj('${x.id}')">ลด 1 สัปดาห์</button><button class="btn d" onclick="delM('${x.id}',this)">ลบ</button></div></div>`).join('')},
@@ -81,10 +87,10 @@ prog(){return'<h2>ผลวันนี้</h2>'+C.mem.map(m=>{const p=plan(m,TD
 Object.assign(window,{$,v,rec,
  login:()=>signInWithPopup(auth,new GoogleAuthProvider()),logout:()=>signOut(auth),
  pick:id=>{me=id;localStorage.setItem('fam_me',id);go('today')},
- tap(id,i,n,sec){const m=M(me),k=TD(),P=PR[m.id]=PR[m.id]||{done:{}};P.done[k]=P.done[k]||{};const a=P.done[k][id]=(P.done[k][id]||[]).slice(0,n);while(a.length<n)a.push(false);
-  const fin=()=>{const was=full(m,k);a[i]=true;pop=!was&&full(m,k);saveP(m.id);render()};
-  if(a[i]){a[i]=false;saveP(m.id);return render()}if(!sec)return fin();clearInterval(timer);let t=sec;const el=$('c'+id+i);el.textContent=t+' วิ';
-  timer=setInterval(()=>{if(--t<=0){clearInterval(timer);navigator.vibrate?.(300);fin()}else el.textContent=t+' วิ'},1000)},
+ start(id,i,dur){if(run)return;run={id,i,t0:Date.now(),dur,tm:EX(id).type==='time',me,d:TD()};try{localStorage.setItem('fam_run',JSON.stringify(run))}catch(e){}render()},
+ fin(){if(!run||left()>0)return;const m=M(me),k=TD(),n=dose(m,EX(run.id)).s,P=PR[m.id]=PR[m.id]||{done:{}};P.done[k]=P.done[k]||{};const a=P.done[k][run.id]=(P.done[k][run.id]||[]).slice(0,n);while(a.length<n)a.push(false);
+  const was=full(m,k);a[run.i]=true;pop=!was&&full(m,k);run=null;localStorage.removeItem('fam_run');clearInterval(timer);saveP(m.id);render()},
+ saveMin(){const x=v('ms');C.minSet=x===''?60:Math.max(0,+x);saveC();render()},
  saveEx(id){if(!v('fn'))return;const o={name:v('fn'),how:v('fh'),vid:v('fv'),type:v('ft')};id?Object.assign(EX(id),o):C.ex.push({id:uid(),...o});saveC();go('ex')},
  edEx:id=>{$('app').innerHTML=V.ex(EX(id));scrollTo(0,0)},
  delEx(id,b){if(!b.dataset.c){b.dataset.c=1;return b.textContent='แตะอีกครั้งเพื่อลบ'}C.ex=C.ex.filter(e=>e.id!==id);saveC();render()},
