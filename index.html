@@ -27,8 +27,8 @@ import{initializeApp}from'https://www.gstatic.com/firebasejs/10.12.2/firebase-ap
 import{getAuth,signInAnonymously,GoogleAuthProvider,signInWithPopup,signOut,onAuthStateChanged}from'https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js';
 import{getFirestore,doc,collection,onSnapshot,setDoc}from'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
 // ===== วางค่าจาก Firebase ตรงนี้ (ดู SETUP.md) =====
-const firebaseConfig={apiKey:"",authDomain:"",projectId:"",appId:""};
-const ADMIN_EMAIL="your@gmail.com";
+const firebaseConfig={apiKey:"AIzaSyDeRwvUMlF0tg9lP1wZekAdmij3UvZgmQE",authDomain:"family-exercise-474e6.firebaseapp.com",projectId:"family-exercise-474e6",appId:"1:351708141325:web:158afa794c62b643f20244"};
+const ADMIN_EMAIL="taammi1122@gmail.com";
 // ===================================================
 const app=initializeApp(firebaseConfig),auth=getAuth(app),db=getFirestore(app),CR=doc(db,'config','app');
 const DN=['อา','จ','อ','พ','พฤ','ศ','ส'],LV={light:{n:'เบา',s:2,r:8,t:20,dr:1,dt:2,se:4},mid:{n:'กลาง',s:3,r:10,t:30,dr:2,dt:3,se:4},hard:{n:'หนัก',s:3,r:12,t:40,dr:2,dt:5,se:3}};
